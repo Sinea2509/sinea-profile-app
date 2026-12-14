@@ -1,6 +1,6 @@
 // Marqueur de version et garde d'erreurs globale (source unique)
-console.log("Sinea Profile v144 servie");
-window.addEventListener('error', function (e) { console.error('[Sinéa v144]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
+console.log("Sinea Profile v145 servie");
+window.addEventListener('error', function (e) { console.error('[Sinéa v145]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
 
 // ============================================================
 // CONTRÔLEUR D'AFFICHAGE · App v2 mobile-first premium
@@ -271,7 +271,15 @@ const App = (() => {
     // On entremêle les items du mini-test pour que deux questions de la même dimension
     // ne se suivent pas, ce qui varie le parcours et réduit les biais de réponse en série.
     const miniEntrelace = entrelacerParDimension(d.mini_items);
-    miniEntrelace.forEach(it => q.push({ kind: 'swipe', id: it.id, item: it, chap: 'socle' }));
+    // v145 : deux cartes de contrôle se glissent parmi elles sans entrer dans le calcul
+    // des traits. La consigne au milieu, la question répétée en dernier, le plus loin
+    // possible de la question qu'elle reprend.
+    const controles = d.mini_controles || {};
+    miniEntrelace.forEach((it, i) => {
+      q.push({ kind: 'swipe', id: it.id, item: it, chap: 'socle' });
+      if (controles.consigne && i === Math.floor(miniEntrelace.length / 2)) q.push({ kind: 'swipe', id: controles.consigne.id, item: controles.consigne, chap: 'socle' });
+    });
+    if (controles.repetee) q.push({ kind: 'swipe', id: controles.repetee.id, item: controles.repetee, chap: 'socle' });
     // Choix forcé Big Five (anti-désirabilité, alimente aussi le score de fiabilité)
     (d.mini_choix_force || []).forEach(it => q.push({ kind: 'choixforce', id: it.id, item: it, chap: 'socle' }));
     const finBloc1 = q.length; // on coupe ici pour faire souffler (mi-parcours du socle)
@@ -3968,7 +3976,7 @@ const App = (() => {
         result = Engine.scorer(repMini, repSinea);
         result.contextuel = Engine.scorerContextuel(repCtx);
         result.contextuelPlus = Engine.scorerContextuelPlus(repCtxPlus);
-        result.fiabilite = Engine.scorerFiabilite(repMini, answersTime);
+        result.fiabilite = Engine.scorerFiabilite(repMini, answersTime, answers);
         result.diagType = diagType;
         result.reponsesOuvertes = openAnswers;
         result.naturelAdapte = Engine.scorerNaturelAdapte(repMini, repAdapte);

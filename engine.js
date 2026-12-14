@@ -302,6 +302,7 @@ function scorerContextuelPlus(repCtxPlus) {
 // entre 16 et 28 (banc de calibrage de décembre 2026).
 // repMini : { MINI_01: 1-4, ..., MINI_CF_E: 'a'|'b', ... }
 // tempsReponses : { questionId: millisecondes } (optionnel)
+// reponses : toutes les réponses du parcours, où se lisent les cartes de contrôle (v145, optionnel)
 const FIABILITE_VERSION = 2;
 
 // Ordre de passage des questions, le même que entrelacerParDimension du contrôleur.
@@ -348,18 +349,30 @@ function conclureFiabilite(signaux, nuance) {
   return { version: FIABILITE_VERSION, score, statut, niveau, message, signaux, nuance: nu, traitTension: nu.traitTension || null };
 }
 
-function scorerFiabilite(repMini, tempsReponses) {
+function scorerFiabilite(repMini, tempsReponses, reponses) {
   const conv = {1:0.0, 2:33.333, 3:66.667, 4:100.0};
   const inverses = new Set(SINEA_DATA.mini_inverses);
   const signaux = [];
 
-  // valeurs converties par trait (swipe seulement)
+  // NUANCE (v145) : la tendance à répondre oui à tout se retire avant de mesurer la
+  // dispersion. L'indice est équilibré : moyenne des questions directes et des
+  // questions inversées, moins le milieu de l'échelle. Il ne touche jamais aux traits.
+  const directes = [], inversees = [];
+  SINEA_DATA.mini_items.forEach(it => {
+    const r = repMini[it.id];
+    if (typeof r === 'number') (inverses.has(it.id) ? inversees : directes).push(r);
+  });
+  const moyenneDe = l => l.reduce((a, b) => a + b, 0) / l.length;
+  const acquiescement = (directes.length && inversees.length) ? (moyenneDe(directes) + moyenneDe(inversees)) / 2 - 2.5 : 0;
+
+  // valeurs converties par trait (swipe seulement), acquiescement retiré
   const parTrait = {};
   SINEA_DATA.mini_items.forEach(it => {
     let r = repMini[it.id];
-    if (r === undefined || r === null) return;
+    if (typeof r !== 'number') return;
+    r = Math.max(1, Math.min(4, r - acquiescement));
     if (inverses.has(it.id)) r = 5 - r;
-    (parTrait[it.dimension] = parTrait[it.dimension] || []).push(conv[r]);
+    (parTrait[it.dimension] = parTrait[it.dimension] || []).push((r - 1) / 3 * 100);
   });
 
   // NUANCE : dispersion des réponses à l'intérieur de chaque trait.
@@ -412,6 +425,26 @@ function scorerFiabilite(repMini, tempsReponses) {
     }
   }
 
+  // SÉRIEUX : cartes de contrôle (v145). La consigne demande « Pas du tout », la réponse
+  // que donne aussi un glissement de la carte vers la gauche : la personne qui glisse
+  // au lieu de toucher réussit donc la consigne. Toute autre réponse compte comme une
+  // consigne non suivie, règle d'usage pour ce type de carte, et c'est elle qui garde
+  // au contrôle sa force contre un remplissage au hasard (trois chances sur quatre).
+  // La carte répétée reprend une question du début avec d'autres mots.
+  const ctrl = SINEA_DATA.mini_controles || {};
+  const rc = reponses || {};
+  const vConsigne = ctrl.consigne ? rc[ctrl.consigne.id] : undefined;
+  if (typeof vConsigne === 'number' && vConsigne !== ctrl.consigne.attendu) {
+    signaux.push({ type:'consigne', niveau:'fort', penalite: 30, detail:'Consigne de vérification non suivie' });
+  }
+  const vRepetee = ctrl.repetee ? rc[ctrl.repetee.id] : undefined;
+  const vOrigine = ctrl.repetee ? repMini[ctrl.repetee.reprend] : undefined;
+  if (typeof vRepetee === 'number' && typeof vOrigine === 'number') {
+    const ecartRep = Math.abs(vRepetee - vOrigine);
+    if (ecartRep >= 3) signaux.push({ type:'repetition', niveau:'fort', penalite: 25, detail:'Réponses opposées à la même question posée deux fois' });
+    else if (ecartRep === 2) signaux.push({ type:'repetition', niveau:'modéré', penalite: 12, detail:'Réponses éloignées à la même question posée deux fois' });
+  }
+
   // SÉRIEUX : vitesse de réponse (si mesurée). Lire un énoncé et répondre prend au
   // moins une seconde : en dessous de 900 ms la personne n'a pas lu.
   if (tempsReponses) {
@@ -426,8 +459,11 @@ function scorerFiabilite(repMini, tempsReponses) {
   }
 
   // SÉRIEUX : une dispersion de tirage au hasard ne compte que lorsqu'elle
-  // accompagne un comportement de remplissage déjà relevé.
-  if (dispMoyenne > 24 && signaux.length) signaux.push({ type:'hasard', niveau:'fort', penalite: 20, detail:'Réponses aussi dispersées qu\'un tirage au hasard' });
+  // accompagne un comportement de remplissage déjà relevé. Les cartes de contrôle
+  // portent leur propre preuve et ne la déclenchent pas : une consigne manquée par
+  // une personne très nuancée reste une passation à vérifier, pas une passation perdue.
+  const comportements = signaux.filter(s => s.type !== 'consigne' && s.type !== 'repetition');
+  if (dispMoyenne > 24 && comportements.length) signaux.push({ type:'hasard', niveau:'fort', penalite: 20, detail:'Réponses aussi dispersées qu\'un tirage au hasard' });
 
   return conclureFiabilite(signaux, {
     niveau: niveauNuance(dispMoyenne),
@@ -435,6 +471,7 @@ function scorerFiabilite(repMini, tempsReponses) {
     parTrait: dispParTrait,
     traitTension: traitIncoherent,
     desaccords: nbDesaccords,
+    acquiescement: Math.round(acquiescement * 100) / 100,
     affiner: dispMoyenne > 19 || nbDesaccords >= 4,
   });
 }

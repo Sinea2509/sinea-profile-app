@@ -25,10 +25,10 @@ const SINEA_DATA = {
    "texte": "Une journée riche en échanges et en rencontres me donne de l'énergie."
   },
   {
-   "id": "MINI_17",
+   "id": "MINI_26",
    "dimension": "extraversion",
    "sens": "negatif",
-   "texte": "Après plusieurs heures entouré de monde, j'ai besoin de m'isoler pour récupérer."
+   "texte": "Dans un groupe que je ne connais pas, j'attends qu'on vienne vers moi."
   },
   {
    "id": "MINI_04",
@@ -55,10 +55,10 @@ const SINEA_DATA = {
    "texte": "J'accorde facilement ma confiance et je pars du bon côté des gens."
   },
   {
-   "id": "MINI_19",
+   "id": "MINI_27",
    "dimension": "agreabilite",
    "sens": "negatif",
-   "texte": "Dans un désaccord, je défends mon point sans trop me soucier de ménager l'autre."
+   "texte": "Je me méfie des intentions des gens tant qu'ils n'ont pas fait leurs preuves."
   },
   {
    "id": "MINI_07",
@@ -85,10 +85,10 @@ const SINEA_DATA = {
    "texte": "J'aime que mon travail soit organisé, planifié, et que rien ne soit laissé au hasard."
   },
   {
-   "id": "MINI_21",
+   "id": "MINI_28",
    "dimension": "conscience",
    "sens": "negatif",
-   "texte": "Il m'arrive de bâcler un détail pour aller plus vite."
+   "texte": "Mes dossiers et mes priorités sont souvent en désordre."
   },
   {
    "id": "MINI_10",
@@ -127,10 +127,10 @@ const SINEA_DATA = {
    "texte": "Les idées nouvelles me stimulent, même quand elles bousculent ce qui fonctionne déjà."
   },
   {
-   "id": "MINI_14",
+   "id": "MINI_29",
    "dimension": "ouverture",
    "sens": "negatif",
-   "texte": "Les grandes théories me lassent vite, je préfère le concret."
+   "texte": "Une idée qui bouscule mes habitudes me met d'abord sur la défensive."
   },
   {
    "id": "MINI_15",
@@ -225,7 +225,7 @@ const SINEA_DATA = {
     "MINI_02",
     "MINI_03",
     "MINI_16",
-    "MINI_17"
+    "MINI_26"
    ]
   },
   "agreabilite": {
@@ -234,7 +234,7 @@ const SINEA_DATA = {
     "MINI_05",
     "MINI_06",
     "MINI_18",
-    "MINI_19"
+    "MINI_27"
    ]
   },
   "conscience": {
@@ -243,7 +243,7 @@ const SINEA_DATA = {
     "MINI_08",
     "MINI_09",
     "MINI_20",
-    "MINI_21"
+    "MINI_28"
    ]
   },
   "neuroticisme": {
@@ -258,7 +258,7 @@ const SINEA_DATA = {
   "ouverture": {
    "items": [
     "MINI_13",
-    "MINI_14",
+    "MINI_29",
     "MINI_15",
     "MINI_24",
     "MINI_25"
@@ -271,13 +271,23 @@ const SINEA_DATA = {
   "MINI_09",
   "MINI_10",
   "MINI_11",
-  "MINI_14",
-  "MINI_17",
-  "MINI_19",
-  "MINI_21",
+  "MINI_29",
+  "MINI_26",
+  "MINI_27",
+  "MINI_28",
   "MINI_23",
   "MINI_25"
  ],
+ "mini_controles": {
+  "consigne": { "id": "CTRL_CONSIGNE", "texte": "Pour vérifier votre attention, choisissez « Pas du tout » sur cette carte.", "attendu": 1 },
+  "repetee": { "id": "CTRL_REPETE", "texte": "Dans un groupe, j'ai tendance à aller spontanément vers les autres.", "reprend": "MINI_01" }
+ },
+ "mini_retirees": {
+  "MINI_17": { "version": "v145", "dimension": "extraversion", "texte": "Après plusieurs heures entouré de monde, j'ai besoin de m'isoler pour récupérer.", "remplacee_par": "MINI_26" },
+  "MINI_19": { "version": "v145", "dimension": "agreabilite", "texte": "Dans un désaccord, je défends mon point sans trop me soucier de ménager l'autre.", "remplacee_par": "MINI_27" },
+  "MINI_21": { "version": "v145", "dimension": "conscience", "texte": "Il m'arrive de bâcler un détail pour aller plus vite.", "remplacee_par": "MINI_28" },
+  "MINI_14": { "version": "v145", "dimension": "ouverture", "texte": "Les grandes théories me lassent vite, je préfère le concret.", "remplacee_par": "MINI_29" }
+ },
  "mini_ancres": {
   "1": "Pas du tout moi",
   "2": "Plutôt pas moi",

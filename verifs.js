@@ -399,6 +399,47 @@ verifie('souvenir : la carte à partager parle Bricolage', srcRes2().indexOf('px
   verifie('réponses brutes : la passation les envoie avec la version du questionnaire', c0.indexOf('{ reponses: answers, temps: answersTime, version: Engine.versionQuestionnaire() }') > 0 && c0.indexOf('brutes: brutes || undefined,') > 0 && /^q[0-9a-f]+$/.test(Engine.versionQuestionnaire()));
   verifie('fiabilité : une fiche relue au rendu avant tout affichage', fs.readFileSync('result.js', 'utf8').indexOf('if (res && res.fiabilite && typeof Engine !== \'undefined\' && Engine.normaliserFiabilite) res.fiabilite = Engine.normaliserFiabilite(res.fiabilite);') > 0);
 })();
+// ---- v145 : cartes de contrôle, acquiescement, questions inversées réécrites ----
+(function () {
+  const inv = new Set(SINEA_DATA.mini_inverses);
+  const ctrl = SINEA_DATA.mini_controles || {};
+  verifie('contrôle : une consigne et une question répétée, hors des questions notées', !!(ctrl.consigne && ctrl.repetee) && ctrl.consigne.attendu === 1
+    && SINEA_DATA.mini_items.every(function (it) { return it.id !== ctrl.consigne.id && it.id !== ctrl.repetee.id; })
+    && SINEA_DATA.mini_items.some(function (it) { return it.id === ctrl.repetee.reprend; })
+    && ctrl.consigne.texte.indexOf('« Pas du tout »') > 0);
+  const c0 = srcCtrl2();
+  // Un glissement à gauche vaut « Pas du tout » : la consigne doit attendre cette
+  // valeur, sinon la personne qui glisse au lieu de toucher est accusée à tort.
+  verifie('contrôle : la consigne se réussit aussi en glissant la carte à gauche', c0.indexOf('answerSwipe(cur.id, dx > 0 ? 4 : 1, true)') > 0 && ctrl.consigne.attendu === 1);
+  verifie('contrôle : la consigne au milieu des cartes, la question répétée en dernier', c0.indexOf("if (controles.consigne && i === Math.floor(miniEntrelace.length / 2)) q.push({ kind: 'swipe', id: controles.consigne.id") > 0
+    && c0.indexOf("if (controles.repetee) q.push({ kind: 'swipe', id: controles.repetee.id") > 0
+    && c0.indexOf('Engine.scorerFiabilite(repMini, answersTime, answers)') > 0);
+  const rep = {}, tps = {};
+  SINEA_DATA.mini_items.forEach(function (it, i) { const v = [4, 3, 4, 2, 3][i % 5]; rep[it.id] = inv.has(it.id) ? 5 - v : v; tps[it.id] = 2600; });
+  const bon = Object.assign({}, rep); bon[ctrl.consigne.id] = ctrl.consigne.attendu; bon[ctrl.repetee.id] = rep[ctrl.repetee.reprend];
+  const voisin = Object.assign({}, bon); voisin[ctrl.consigne.id] = ctrl.consigne.attendu + 1;
+  const fVoisin = Engine.scorerFiabilite(rep, tps, voisin);
+  verifie('contrôle : seule la réponse demandée réussit la consigne', fVoisin.statut === 'a_verifier' && fVoisin.signaux.some(function (s2) { return s2.type === 'consigne' && s2.niveau === 'fort'; }));
+  const rate = Object.assign({}, bon); rate[ctrl.consigne.id] = 3;
+  const perdu = Object.assign({}, rate); perdu[ctrl.repetee.id] = rep[ctrl.repetee.reprend] >= 3 ? 1 : 4;
+  const fBon = Engine.scorerFiabilite(rep, tps, bon), fRate = Engine.scorerFiabilite(rep, tps, rate), fPerdu = Engine.scorerFiabilite(rep, tps, perdu);
+  verifie('contrôle : suivre la consigne garde une passation sérieuse', fBon.statut === 'serieuse' && fBon.score === 100);
+  verifie('contrôle : une consigne manquée rend la passation à vérifier, jamais plus', fRate.statut === 'a_verifier' && fRate.signaux.some(function (s2) { return s2.type === 'consigne'; }) && !fRate.signaux.some(function (s2) { return s2.type === 'hasard'; }));
+  verifie('contrôle : consigne manquée et réponses opposées rendent la passation non exploitable', fPerdu.statut === 'non_exploitable' && fPerdu.signaux.some(function (s2) { return s2.type === 'repetition' && s2.niveau === 'fort'; }));
+  verifie('contrôle : les cartes de contrôle n\'entrent pas dans le calcul des traits', JSON.stringify(Engine.scorerBigFive(rep)) === JSON.stringify(Engine.scorerBigFive(perdu)));
+  // L'acquiescement : la même personne qui dit oui à tout ne devient pas plus nuancée.
+  const nette = {}, ouiOui = {};
+  SINEA_DATA.mini_items.forEach(function (it) { nette[it.id] = inv.has(it.id) ? 2 : 3; ouiOui[it.id] = inv.has(it.id) ? 3 : 4; });
+  const fNette = Engine.scorerFiabilite(nette, {}, {}), fOui = Engine.scorerFiabilite(ouiOui, {}, {});
+  verifie('acquiescement : mesuré, puis retiré avant de mesurer la nuance', fOui.nuance.acquiescement >= 0.9 && fOui.nuance.dispersion <= fNette.nuance.dispersion + 2 && fOui.nuance.niveau === 'nette');
+  // Les questions inversées qui mesuraient une autre facette sont remplacées et tracées.
+  const textes = SINEA_DATA.mini_items.map(function (it) { return it.texte; }).join(' | ');
+  verifie('questions : les 4 inversées hors facette remplacées, notées à l\'envers, tracées',
+    ['Les grandes théories me lassent', "j'ai besoin de m'isoler", 'sans trop me soucier de ménager', "Il m'arrive de bâcler"].every(function (t) { return textes.indexOf(t) < 0; })
+    && ['MINI_26', 'MINI_27', 'MINI_28', 'MINI_29'].every(function (id) { return inv.has(id) && Object.keys(SINEA_DATA.mini_scoring).some(function (k) { return SINEA_DATA.mini_scoring[k].items.indexOf(id) >= 0; }); })
+    && Object.keys(SINEA_DATA.mini_retirees || {}).length === 4
+    && Object.keys(SINEA_DATA.mini_scoring).every(function (k) { return SINEA_DATA.mini_scoring[k].items.length === 5; }));
+})();
 verifie('compétences : zones expliquées, légende vivante, définitions au clic', srcRes2().indexOf('q16-zones') > 0 && srcRes2().indexOf('q16-legende') > 0 && srcRes2().indexOf('function brancherQ16(') > 0 && srcRes2().indexOf('installerSommaireFlottant(); brancherQ16();') > 0 && cssTxt2().indexOf('svg.q16.q16-focus g[data-comp]') > 0);
 verifie('dashboard RH : le filtre des membres vit et agit', require('fs').readFileSync('dashboard.js', 'utf8').indexOf('function filtrerMembres(') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('id="membres-filtre"') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.membres-filtre input{') > 0);
 verifie('dashboard RH : cibles et encres au standard', require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-s-btn{min-height:40px;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('#content .stat-lab{color:#4A4757;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-b,.pt-s-btn,.exp-btn,.bd-mat-btn,.bd-mat-nom{min-height:44px;}') > 0);
