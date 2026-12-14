@@ -1,6 +1,6 @@
 // Marqueur de version et garde d'erreurs globale (source unique)
-console.log("Sinea Profile v145 servie");
-window.addEventListener('error', function (e) { console.error('[Sinéa v145]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
+console.log("Sinea Profile v146 servie");
+window.addEventListener('error', function (e) { console.error('[Sinéa v146]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
 
 // ============================================================
 // CONTRÔLEUR D'AFFICHAGE · App v2 mobile-first premium
@@ -1982,9 +1982,9 @@ const App = (() => {
       if (Math.abs(maxGap) < 12) {
         phrase = 'Le regard de vos collègues rejoint votre propre lecture. Ce que vous pensez montrer, ils le voient : une belle cohérence entre intérieur et extérieur.';
       } else if (maxGap > 0) {
-        phrase = `Vos collègues perçoivent davantage de ${maxDim.label.toLowerCase()} que ce que vous vous accordez. Vous montrez plus que vous ne le pensez : appuyez-vous dessus.`;
+        phrase = `Sur « ${maxDim.label.toLowerCase()} », vos collègues vous placent plus haut que vous ne le faites vous-même. Vous montrez plus que vous ne le pensez : appuyez-vous dessus.`;
       } else {
-        phrase = `Vos collègues perçoivent moins de ${maxDim.label.toLowerCase()} que ce que vous pensez montrer. Cet écart dit quelque chose de précieux, angle mort ou réserve : explorez-le lors d'un prochain échange.`;
+        phrase = `Sur « ${maxDim.label.toLowerCase()} », vos collègues vous placent plus bas que vous ne pensez le montrer. Cet écart dit quelque chose de précieux, angle mort ou réserve : explorez-le lors d'un prochain échange.`;
       }
       slot.innerHTML = `<div class="esp-rem esp-mir">
         <div class="esp-rem-kicker">Mon regard 360 · ${reponses.length} regards${repartition}</div>
@@ -1997,7 +1997,7 @@ const App = (() => {
         ${lignes}
         ${conseilsHtml}
         <div class="esp-nea" style="margin-top:12px"><span class="esp-nea-img"><img src="Nea_detoure_full.png.webp" alt="Néa" onerror="this.style.display='none'"/></span><div class="esp-nea-txt"><div class="esp-nea-label">Néa · votre coach</div><p>${phrase}</p></div></div>
-        ${reponses.length < 5 ? '<p class="esp-rem-txt" style="margin:12px 0 8px">Ajoutez d\'autres regards pour affiner :</p>' + blocLien : ''}
+        <p class="esp-rem-txt" style="margin:12px 0 8px">Ajoutez d'autres regards pour affiner :</p>${blocLien}
       </div>`;
     }
     const cop = document.getElementById('esp-mir-copie');

@@ -440,6 +440,16 @@ verifie('souvenir : la carte à partager parle Bricolage', srcRes2().indexOf('px
     && Object.keys(SINEA_DATA.mini_retirees || {}).length === 4
     && Object.keys(SINEA_DATA.mini_scoring).every(function (k) { return SINEA_DATA.mini_scoring[k].items.length === 5; }));
 })();
+// ---- v146 : le miroir 360 sans plafond de cinq regards ----
+(function () {
+  const c0 = srcCtrl2();
+  verifie('miroir : le lien d\'invitation reste proposé quel que soit le nombre de regards', c0.indexOf('reponses.length < 5 ?') < 0
+    && c0.indexOf("Ajoutez d'autres regards pour affiner :</p>${blocLien}") > 0);
+  // Les libellés du miroir sont des verbes (« Trancher », « Aller au bout ») :
+  // « davantage de trancher » sonnait faux, la phrase de Néa cite le libellé.
+  verifie('miroir : la phrase de Néa cite le libellé au lieu de « davantage de trancher »', c0.indexOf('perçoivent davantage de ${') < 0 && c0.indexOf('perçoivent moins de ${') < 0
+    && c0.indexOf('Sur « ${maxDim.label.toLowerCase()} », vos collègues vous placent plus haut') > 0);
+})();
 verifie('compétences : zones expliquées, légende vivante, définitions au clic', srcRes2().indexOf('q16-zones') > 0 && srcRes2().indexOf('q16-legende') > 0 && srcRes2().indexOf('function brancherQ16(') > 0 && srcRes2().indexOf('installerSommaireFlottant(); brancherQ16();') > 0 && cssTxt2().indexOf('svg.q16.q16-focus g[data-comp]') > 0);
 verifie('dashboard RH : le filtre des membres vit et agit', require('fs').readFileSync('dashboard.js', 'utf8').indexOf('function filtrerMembres(') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('id="membres-filtre"') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.membres-filtre input{') > 0);
 verifie('dashboard RH : cibles et encres au standard', require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-s-btn{min-height:40px;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('#content .stat-lab{color:#4A4757;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-b,.pt-s-btn,.exp-btn,.bd-mat-btn,.bd-mat-nom{min-height:44px;}') > 0);
