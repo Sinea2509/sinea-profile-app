@@ -2927,3 +2927,9 @@ details.mir-msgs summary{font-size:12.5px;font-weight:700;color:#5E59C7;cursor:p
 
 /* ===== v143 : le spectre affiche sa valeur, le marqueur ne singe plus un reglage ===== */
 .spectre-val{font-weight:800;color:#1A1A2E;}
+
+/* v147 : netteté par trait, la bande autour du repère et la ligne qui la nomme */
+.spectre-plage{position:absolute;top:50%;height:16px;transform:translateY(-50%);border-radius:9px;background:rgba(136,132,240,0.16);border:1.5px solid rgba(94,89,199,0.55);z-index:1;pointer-events:none;box-sizing:border-box;}
+.spectre-nette{margin-top:10px;font-size:12.5px;line-height:1.45;font-weight:600;color:#6E6A85;}
+.spectre-nette.sn-situation{color:#5E59C7;font-weight:700;}
+.r-nette-lire{margin:0 0 16px;}

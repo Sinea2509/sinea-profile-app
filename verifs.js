@@ -450,6 +450,20 @@ verifie('souvenir : la carte à partager parle Bricolage', srcRes2().indexOf('px
   verifie('miroir : la phrase de Néa cite le libellé au lieu de « davantage de trancher »', c0.indexOf('perçoivent davantage de ${') < 0 && c0.indexOf('perçoivent moins de ${') < 0
     && c0.indexOf('Sur « ${maxDim.label.toLowerCase()} », vos collègues vous placent plus haut') > 0);
 })();
+// ---- v147 : netteté par trait dans la carte « Votre tempérament » ----
+(function () {
+  const r0 = srcRes2();
+  const m = r0.match(/function niveauNettete\(disp\) \{[^}]+\}/);
+  const niveau = m ? new Function('return ' + m[0])() : null;
+  // Deux crans voisins (16,7 au plus), deux crans d'écart (21,1), deux crans éloignés à parts égales (29,8).
+  verifie('netteté : seuils tirés de l\'échelle, voisins nets, deux crans nuancés, crans éloignés selon les situations',
+    !!niveau && niveau(16.7) === 'net' && niveau(20) === 'net' && niveau(21.1) === 'nuance' && niveau(28) === 'nuance' && niveau(29.8) === 'situation');
+  verifie('netteté : la carte reçoit la dispersion par trait et le mode candidat',
+    r0.indexOf("spectres(res.scoresBigFive, res.fiabilite && res.fiabilite.nuance && res.fiabilite.nuance.parTrait, res.modeCampagne === 'recrutement')") > 0);
+  verifie('netteté : sans dispersion par trait, ni bande ni légende', r0.indexOf("const avecNettete = ['E','A','C','N','O'].some(d => typeof par[NETTETE_CLES[d]] === 'number');") > 0
+    && r0.indexOf("if (typeof disp === 'number') {") > 0);
+  verifie('netteté : la bande et la ligne ont leur style', cssTxt2().indexOf('.spectre-plage{position:absolute;') > 0 && cssTxt2().indexOf('.spectre-nette.sn-situation{') > 0);
+})();
 verifie('compétences : zones expliquées, légende vivante, définitions au clic', srcRes2().indexOf('q16-zones') > 0 && srcRes2().indexOf('q16-legende') > 0 && srcRes2().indexOf('function brancherQ16(') > 0 && srcRes2().indexOf('installerSommaireFlottant(); brancherQ16();') > 0 && cssTxt2().indexOf('svg.q16.q16-focus g[data-comp]') > 0);
 verifie('dashboard RH : le filtre des membres vit et agit', require('fs').readFileSync('dashboard.js', 'utf8').indexOf('function filtrerMembres(') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('id="membres-filtre"') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.membres-filtre input{') > 0);
 verifie('dashboard RH : cibles et encres au standard', require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-s-btn{min-height:40px;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('#content .stat-lab{color:#4A4757;}') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.pt-b,.pt-s-btn,.exp-btn,.bd-mat-btn,.bd-mat-nom{min-height:44px;}') > 0);

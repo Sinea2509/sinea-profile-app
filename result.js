@@ -644,7 +644,17 @@ const Result = (() => {
     'élevé':  "Le saviez-vous ? Les acteurs de théâtre récupèrent après une représentation comme après un effort physique. Jouer un rôle au travail coûte vraiment de l'énergie.",
   };
 
-  function spectres(bf){
+  // v147 : netteté par trait. La bande autour du repère a la largeur de la dispersion
+  // des réponses du trait (fiabilite.nuance.parTrait), la ligne sous la piste la nomme.
+  // Seuils tirés de l'échelle de réponse : des réponses sur deux crans voisins restent
+  // sous 17, des réponses partagées entre deux crans éloignés dépassent 28. Les fiches
+  // enregistrées avant la v144 n'ont pas de dispersion par trait : ni bande ni ligne.
+  const NETTETE_CLES = { E: 'extraversion', A: 'agreabilite', C: 'conscience', N: 'neuroticisme', O: 'ouverture' };
+  function niveauNettete(disp) { return disp <= 20 ? 'net' : (disp <= 28 ? 'nuance' : 'situation'); }
+  function spectres(bf, parTrait, candidat){
+    const par = parTrait || {};
+    const avecNettete = ['E','A','C','N','O'].some(d => typeof par[NETTETE_CLES[d]] === 'number');
+    const lire = avecNettete ? '<div class="fv-legende r-nette-lire"><b>Comment lire.</b> Le repère marque votre position. La bande qui l\u2019entoure montre jusqu\u2019où vos réponses ont varié d\u2019une question à l\u2019autre, étroite quand le trait est net chez vous, large quand il change selon les situations.</div>' : '';
     // qualificatif selon la position sur l'axe
     const qualif = (v, low, high) => {
       if (v >= 78) return `très ${high.toLowerCase()}`;
@@ -653,10 +663,21 @@ const Result = (() => {
       if (v >= 23) return `plutôt ${low.toLowerCase()}`;
       return `très ${low.toLowerCase()}`;
     };
-    return ['E','A','C','N','O'].map(d=>{
+    return lire + ['E','A','C','N','O'].map(d=>{
       const val=d==='N'?100-bf[d]:bf[d]; const [name,low,high]=BF_INFO[d];
       const q = qualif(val, low, high);
       const desc = (BF_ZONES[d] && (val >= 60 ? BF_ZONES[d].high : (val <= 40 ? BF_ZONES[d].low : BF_ZONES[d].mid))) || '';
+      const disp = par[NETTETE_CLES[d]];
+      let plage = '', ligne = '';
+      if (typeof disp === 'number') {
+        const g = Math.max(0, val - disp), dr = Math.min(100, val + disp);
+        plage = `<div class="spectre-plage" style="left:${Math.round(g * 10) / 10}%;width:${Math.round((dr - g) * 10) / 10}%"></div>`;
+        const niv = niveauNettete(disp);
+        const txt = niv === 'net' ? 'Réponses nettes'
+          : niv === 'nuance' ? 'Réponses nuancées selon le contexte'
+          : 'Ce trait change selon les situations, ' + (candidat ? 'un bon sujet d\u2019échange.' : 'un bon sujet pour l\u2019échange avec votre formateur.');
+        ligne = `<div class="spectre-nette sn-${niv}">${txt}</div>`;
+      }
       return `<div class="spectre-row">
         <div class="spectre-top"><span class="spectre-name">${name}</span><span class="spectre-qualif">${q} \u00b7 <b class="spectre-val">${Math.round(val)}</b></span></div>
         <p class="spectre-desc">${desc}</p>
@@ -664,8 +685,8 @@ const Result = (() => {
         <div class="spectre-track">
           <div class="spectre-grad"></div>
           <div class="spectre-fill" style="width:${val}%"></div>
-          <div class="spectre-dot" style="left:${val}%"></div>
-        </div></div>`;
+          <div class="spectre-dot" style="left:${val}%"></div>${plage}
+        </div>${ligne}</div>`;
     }).join('');
   }
   function schemaScience(nbRep){
@@ -905,7 +926,7 @@ const Result = (() => {
         <div class="r-section-tag" role="heading" aria-level="3">Vos forces secondaires</div>
         <div class="r-secs-grid">${secHtml}</div>
         <div class="r-section-tag" role="heading" aria-level="3">Votre tempérament</div>
-        <div class="r-card"><div class="r-temperament"><div class="r-radar">${radarSvg(res.radarFamilles,color)}</div><div class="r-spectres">${spectres(res.scoresBigFive)}</div></div>${pepite(faitBigFive(res.scoresBigFive), 'pepite-trait')}</div>
+        <div class="r-card"><div class="r-temperament"><div class="r-radar">${radarSvg(res.radarFamilles,color)}</div><div class="r-spectres">${spectres(res.scoresBigFive, res.fiabilite && res.fiabilite.nuance && res.fiabilite.nuance.parTrait, res.modeCampagne === 'recrutement')}</div></div>${pepite(faitBigFive(res.scoresBigFive), 'pepite-trait')}</div>
         <div class="r-ia" id="ia-bigfive"><div class="r-ia-tag">Ce que révèle le croisement de vos dimensions</div><div class="r-ia-loading"><span class="mini-spin"></span>Analyse...</div></div>
         <div class="r-section-tag" role="heading" aria-level="3">Votre naturel et votre adaptation au travail</div>
         <p class="r-hint">L'écart entre qui vous êtes spontanément et comment vous agissez au travail révèle où vous fournissez un effort.</p>

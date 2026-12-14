@@ -1,6 +1,6 @@
 // Marqueur de version et garde d'erreurs globale (source unique)
-console.log("Sinea Profile v146 servie");
-window.addEventListener('error', function (e) { console.error('[Sinéa v146]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
+console.log("Sinea Profile v147 servie");
+window.addEventListener('error', function (e) { console.error('[Sinéa v147]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
 
 // ============================================================
 // CONTRÔLEUR D'AFFICHAGE · App v2 mobile-first premium
