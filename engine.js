@@ -287,14 +287,71 @@ function scorerContextuelPlus(repCtxPlus) {
   return res;
 }
 
-// ---- Score de fiabilité du profil (cohérence des réponses Big Five) ----
+// ---- Fiabilité de la passation (v2, décembre 2026) ----
+// Le calcul sépare deux mesures que la v1 mélangeait.
+// 1. Le sérieux de la passation. Seuls des comportements de remplissage le font
+//    baisser : lecture impossible tant les réponses vont vite, réponses identiques
+//    ou collées à une extrémité, motif répétitif. C'est le seul chiffre appelé
+//    fiabilité, celui que lisent les RH, les coachs et les recruteurs.
+// 2. La nuance des réponses, trait par trait. Des questions d'un même trait qui
+//    divergent décrivent une personne nuancée. En v1 ce signal pénalisait 17 des
+//    19 répondants clients sans qu'aucun ne montre de comportement de remplissage.
+//    Il ne pénalise plus rien : il déclenche l'affinage et sert la lecture.
+// La dispersion ne pèse sur le sérieux que lorsqu'elle accompagne un comportement
+// de remplissage. Un tirage au hasard disperse autour de 32, une personne nuancée
+// entre 16 et 28 (banc de calibrage de décembre 2026).
 // repMini : { MINI_01: 1-4, ..., MINI_CF_E: 'a'|'b', ... }
 // tempsReponses : { questionId: millisecondes } (optionnel)
+const FIABILITE_VERSION = 2;
+
+// Ordre de passage des questions, le même que entrelacerParDimension du contrôleur.
+function ordrePassageMini(items) {
+  const groupes = {};
+  items.forEach(it => { (groupes[it.dimension] = groupes[it.dimension] || []).push(it); });
+  const listes = Object.values(groupes).map(l => l.slice());
+  const out = [];
+  let reste = true;
+  while (reste) {
+    reste = false;
+    for (const liste of listes) {
+      if (liste.length) { out.push(liste.shift()); reste = true; }
+    }
+  }
+  return out;
+}
+
+function niveauNuance(dispMoyenne) {
+  return dispMoyenne > 19 ? 'très nuancée' : (dispMoyenne > 16 ? 'nuancée' : 'nette');
+}
+
+// Conclusion commune au calcul en direct et à la relecture des fiches enregistrées en v1.
+function conclureFiabilite(signaux, nuance) {
+  let penalites = signaux.reduce((s, x) => s + (x.penalite || 0), 0);
+  // Plusieurs comportements forts à la fois signent un remplissage bâclé.
+  if (signaux.filter(s => s.niveau === 'fort').length >= 2) penalites += 6;
+  const score = Math.max(0, Math.min(100, Math.round(100 - penalites)));
+  const statut = score >= 80 ? 'serieuse' : (score >= 50 ? 'a_verifier' : 'non_exploitable');
+  const niveau = score >= 85 ? 'élevée' : (score >= 80 ? 'bonne' : (score >= 50 ? 'à vérifier' : 'insuffisante'));
+  const releves = signaux.map(s => String(s.detail || '').toLowerCase()).filter(Boolean).join(', ');
+  let message;
+  if (statut === 'serieuse') {
+    message = releves
+      ? 'Passation sérieuse, avec un point d\'attention léger (' + releves + ').'
+      : 'Passation sérieuse, au rythme de lecture normal et aux réponses variées.';
+  } else if (statut === 'a_verifier') {
+    message = 'Passation à vérifier (' + releves + '). Le portrait donne des tendances, à confirmer par un échange.';
+  } else {
+    message = 'Passation non exploitable (' + releves + '). Le portrait ne doit pas fonder une décision sans nouvelle passation.';
+  }
+  const nu = Object.assign({}, nuance || {});
+  nu.affiner = !!nu.affiner && statut !== 'non_exploitable';
+  return { version: FIABILITE_VERSION, score, statut, niveau, message, signaux, nuance: nu, traitTension: nu.traitTension || null };
+}
+
 function scorerFiabilite(repMini, tempsReponses) {
   const conv = {1:0.0, 2:33.333, 3:66.667, 4:100.0};
   const inverses = new Set(SINEA_DATA.mini_inverses);
   const signaux = [];
-  let penalites = 0;
 
   // valeurs converties par trait (swipe seulement)
   const parTrait = {};
@@ -305,30 +362,20 @@ function scorerFiabilite(repMini, tempsReponses) {
     (parTrait[it.dimension] = parTrait[it.dimension] || []).push(conv[r]);
   });
 
-  // SIGNAL 1 : cohérence interne (les items d'un même trait concordent-ils ?)
-  // C'est le meilleur révélateur du hasard : en cliquant au hasard, les items d'un même
-  // trait se contredisent. On mesure la dispersion MOYENNE sur tous les traits (pas juste
-  // le pire), ce qui capte bien un remplissage aléatoire diffus.
+  // NUANCE : dispersion des réponses à l'intérieur de chaque trait.
   let dispMax = 0, traitIncoherent = null, sommeDisp = 0, nbTraits = 0;
+  const dispParTrait = {};
   for (const [t, vals] of Object.entries(parTrait)) {
     if (vals.length < 2) continue;
     const moy = vals.reduce((a,b)=>a+b,0) / vals.length;
     const ecart = Math.sqrt(vals.reduce((s,v)=>s+Math.pow(v-moy,2),0) / vals.length);
+    dispParTrait[t] = Math.round(ecart * 10) / 10;
     sommeDisp += ecart; nbTraits++;
     if (ecart > dispMax) { dispMax = ecart; traitIncoherent = t; }
   }
   const dispMoyenne = nbTraits ? sommeDisp / nbTraits : 0;
-  // Dispersion sur le PIRE trait (contradiction ponctuelle forte)
-  if (dispMax > 60) { penalites += 6; signaux.push({ type:'incoherence', niveau:'fort', detail:'Réponses contradictoires sur un même trait' }); }
-  else if (dispMax > 52) { penalites += 3; signaux.push({ type:'incoherence', niveau:'modéré', detail:'Légères contradictions internes' }); }
-  // Dispersion MOYENNE sur TOUS les traits = meilleur révélateur du hasard.
-  // Repère réel : une personne cohérente est autour de 4-15 ; un clic au hasard tourne
-  // autour de 30-32. On cale les seuils sur cette réalité.
-  if (dispMoyenne > 24) { penalites += 50; signaux.push({ type:'hasard', niveau:'fort', detail:'Réponses sans cohérence interne, typiques d\u0027un remplissage au hasard' }); }
-  else if (dispMoyenne > 19) { penalites += 32; signaux.push({ type:'hasard', niveau:'fort', detail:'Cohérence interne très faible' }); }
-  else if (dispMoyenne > 16) { penalites += 14; signaux.push({ type:'hasard', niveau:'modéré', detail:'Cohérence interne perfectible' }); }
 
-  // SIGNAL 2 : concordance swipe vs choix forcé
+  // NUANCE : écarts entre l'auto-description et les choix tranchés.
   let nbDesaccords = 0;
   (SINEA_DATA.mini_choix_force || []).forEach(q => {
     const c = repMini[q.id];
@@ -339,61 +386,114 @@ function scorerFiabilite(repMini, tempsReponses) {
     const valCF = conv[v];
     if (Math.abs(moySwipe - valCF) > 62) nbDesaccords++;
   });
-  // Un seul désaccord ne compte plus : se décrire autrement qu'on ne tranche dans
-  // l'instant est humain. On allège : seuls des désaccords vraiment répétés pèsent.
-  if (nbDesaccords >= 4) { penalites += 16; signaux.push({ type:'desaccord', niveau:'fort', detail:'Plusieurs divergences entre auto-description et choix tranchés' }); }
-  else if (nbDesaccords === 3) { penalites += 8; signaux.push({ type:'desaccord', niveau:'modéré', detail:'Quelques divergences entre auto-description et choix tranchés' }); }
 
-  // SIGNAL 3 : réponses au hasard / patterns suspects
+  // SÉRIEUX : réponses identiques, peu variées ou collées à une extrémité.
   const valeursBrutes = SINEA_DATA.mini_items.map(it => repMini[it.id]).filter(v => v !== undefined && v !== null);
   if (valeursBrutes.length >= 8) {
     const uniques = new Set(valeursBrutes);
-    if (uniques.size === 1) { penalites += 40; signaux.push({ type:'uniforme', niveau:'fort', detail:'Toutes les réponses identiques' }); }
-    else if (uniques.size === 2) { penalites += 18; signaux.push({ type:'faible_variance', niveau:'modéré', detail:'Très peu de variété dans les réponses' }); }
-
-    // Détection "toujours le même sens" : répondre systématiquement à une extrémité
-    // (ex. "tout à fait d'accord" partout) est un signe fort de remplissage machinal.
-    // On regarde la proportion de réponses collées au minimum (1) ou au maximum (4).
+    if (uniques.size === 1) signaux.push({ type:'uniforme', niveau:'fort', penalite: 40, detail:'Toutes les réponses identiques' });
+    else if (uniques.size === 2) signaux.push({ type:'faible_variance', niveau:'modéré', penalite: 18, detail:'Très peu de variété dans les réponses' });
+    // Répondre systématiquement à une extrémité, y compris aux questions posées à
+    // l'envers, est un signe fort de remplissage machinal.
     const nbMax = valeursBrutes.filter(v => v === 4).length;
     const nbMin = valeursBrutes.filter(v => v === 1).length;
     const partExtreme = Math.max(nbMax, nbMin) / valeursBrutes.length;
-    if (partExtreme > 0.8) { penalites += 35; signaux.push({ type:'extreme', niveau:'fort', detail:'Réponses massivement à une seule extrémité' }); }
-    else if (partExtreme > 0.65) { penalites += 18; signaux.push({ type:'extreme', niveau:'modéré', detail:'Beaucoup de réponses à la même extrémité' }); }
+    if (partExtreme > 0.8) signaux.push({ type:'extreme', niveau:'fort', penalite: 35, detail:'Réponses massivement à une seule extrémité' });
+    else if (partExtreme > 0.65) signaux.push({ type:'extreme', niveau:'modéré', penalite: 18, detail:'Beaucoup de réponses à la même extrémité' });
   }
 
-  // SIGNAL 4 : vitesse de réponse (si mesurée)
-  if (tempsReponses) {
-    const temps = SINEA_DATA.mini_items.map(it => tempsReponses[it.id]).filter(t => typeof t === 'number');
-    if (temps.length >= 8) {
-      // Lire un énoncé et répondre sérieusement prend au moins ~1 seconde. En dessous,
-      // la personne n'a pas lu : signal le plus fiable de remplissage machinal.
-      // < 900 ms = trop rapide pour avoir lu ; < 1500 ms = suspect.
-      const tropRapide = temps.filter(t => t < 900).length / temps.length;
-      const suspect = temps.filter(t => t < 1500).length / temps.length;
-      if (tropRapide > 0.5) { penalites += 40; signaux.push({ type:'vitesse', niveau:'fort', detail:'Réponses trop rapides pour avoir été lues' }); }
-      else if (tropRapide > 0.3) { penalites += 22; signaux.push({ type:'vitesse', niveau:'fort', detail:'Beaucoup de réponses trop rapides' }); }
-      else if (suspect > 0.6) { penalites += 12; signaux.push({ type:'vitesse', niveau:'modéré', detail:'Rythme de réponse très rapide' }); }
+  // SÉRIEUX : motif répétitif dans l'ordre de passage (1-4-2-3-1-4-2-3...).
+  const sequence = ordrePassageMini(SINEA_DATA.mini_items).map(it => repMini[it.id]).filter(v => typeof v === 'number');
+  if (sequence.length >= 12 && new Set(sequence).size >= 2) {
+    for (let p = 1; p <= 4; p++) {
+      let egaux = 0;
+      for (let i = p; i < sequence.length; i++) if (sequence[i] === sequence[i - p]) egaux++;
+      if (egaux / (sequence.length - p) >= 0.9) { signaux.push({ type:'motif', niveau:'fort', penalite: 35, detail:'Réponses en motif répétitif' }); break; }
     }
   }
 
-  // Cumul : quand plusieurs signaux FORTS se combinent (typique d'un remplissage
-  // bâclé qui rate plusieurs contrôles à la fois), on ajoute une pénalité de convergence.
-  const nbForts = signaux.filter(s => s.niveau === 'fort').length;
-  if (nbForts >= 2) penalites += 6;
-
-  const score = Math.max(0, Math.min(100, 100 - penalites));
-  let niveau, message;
-  if (score >= 85) { niveau = 'élevée'; message = 'Le profil est très cohérent : les réponses concordent et se confirment mutuellement.'; }
-  else if (score >= 80) { niveau = 'bonne'; message = 'Le profil est cohérent dans l\'ensemble. Résultats fiables.'; }
-  else if (score >= 60) { niveau = 'moyenne'; message = 'Le profil présente des tensions internes. Les résultats donnent une tendance, à confirmer par un échange.'; }
-  else { niveau = 'faible'; message = 'La cohérence des réponses est faible, signe d\'un remplissage rapide ou peu réfléchi. À interpréter avec beaucoup de prudence.'; }
-  const aSignalFort = signaux.some(s2 => s2 && s2.niveau === 'fort');
-  if (aSignalFort && score >= 80) {
-    niveau = 'correcte';
-    message = 'Le profil est globalement cohérent, avec un signal interne à surveiller' + (traitIncoherent ? ' sur le trait ' + traitIncoherent : '') + '. Résultats utilisables, à confirmer par l\'échange.';
+  // SÉRIEUX : vitesse de réponse (si mesurée). Lire un énoncé et répondre prend au
+  // moins une seconde : en dessous de 900 ms la personne n'a pas lu.
+  if (tempsReponses) {
+    const temps = SINEA_DATA.mini_items.map(it => tempsReponses[it.id]).filter(t => typeof t === 'number');
+    if (temps.length >= 8) {
+      const tropRapide = temps.filter(t => t < 900).length / temps.length;
+      const suspect = temps.filter(t => t < 1500).length / temps.length;
+      if (tropRapide > 0.5) signaux.push({ type:'vitesse', niveau:'fort', penalite: 40, detail:'Réponses trop rapides pour avoir été lues' });
+      else if (tropRapide > 0.3) signaux.push({ type:'vitesse', niveau:'fort', penalite: 22, detail:'Beaucoup de réponses trop rapides' });
+      else if (suspect > 0.6) signaux.push({ type:'vitesse', niveau:'modéré', penalite: 12, detail:'Rythme de réponse très rapide' });
+    }
   }
 
-  return { score, niveau, message, signaux, traitTension: traitIncoherent };
+  // SÉRIEUX : une dispersion de tirage au hasard ne compte que lorsqu'elle
+  // accompagne un comportement de remplissage déjà relevé.
+  if (dispMoyenne > 24 && signaux.length) signaux.push({ type:'hasard', niveau:'fort', penalite: 20, detail:'Réponses aussi dispersées qu\'un tirage au hasard' });
+
+  return conclureFiabilite(signaux, {
+    niveau: niveauNuance(dispMoyenne),
+    dispersion: Math.round(dispMoyenne * 10) / 10,
+    parTrait: dispParTrait,
+    traitTension: traitIncoherent,
+    desaccords: nbDesaccords,
+    affiner: dispMoyenne > 19 || nbDesaccords >= 4,
+  });
+}
+
+// Relecture d'une fiabilité enregistrée en v1. Ses comportements de remplissage
+// gardent leur poids, ses signaux de cohérence deviennent de la nuance. Les fiches
+// ne sont pas réécrites : la relecture se fait à chaque affichage.
+function normaliserFiabilite(f) {
+  if (!f || typeof f !== 'object' || typeof f.score !== 'number') return f;
+  if (f.version >= FIABILITE_VERSION) return f;
+  const signaux = [];
+  let hasardV1 = null, desaccordV1 = null;
+  (Array.isArray(f.signaux) ? f.signaux : []).forEach(s => {
+    if (!s) return;
+    const d = String(s.detail || '');
+    if (s.type === 'vitesse') signaux.push({ type:'vitesse', niveau: s.niveau, penalite: d.indexOf('pour avoir été lues') >= 0 ? 40 : (s.niveau === 'fort' ? 22 : 12), detail: d });
+    else if (s.type === 'uniforme') signaux.push({ type:'uniforme', niveau:'fort', penalite: 40, detail: d });
+    else if (s.type === 'faible_variance') signaux.push({ type:'faible_variance', niveau:'modéré', penalite: 18, detail: d });
+    else if (s.type === 'extreme') signaux.push({ type:'extreme', niveau: s.niveau, penalite: s.niveau === 'fort' ? 35 : 18, detail: d });
+    else if (s.type === 'hasard') hasardV1 = s;
+    else if (s.type === 'desaccord') desaccordV1 = s;
+  });
+  // La v1 nommait « remplissage au hasard » une dispersion au-delà de 24.
+  if (hasardV1 && String(hasardV1.detail || '').indexOf('remplissage au hasard') >= 0 && signaux.length) {
+    signaux.push({ type:'hasard', niveau:'fort', penalite: 20, detail:'Réponses aussi dispersées qu\'un tirage au hasard' });
+  }
+  const out = conclureFiabilite(signaux, {
+    niveau: hasardV1 ? (hasardV1.niveau === 'fort' ? 'très nuancée' : 'nuancée') : 'nette',
+    dispersion: null,
+    traitTension: f.traitTension || null,
+    desaccords: desaccordV1 ? (desaccordV1.niveau === 'fort' ? 4 : 3) : 0,
+    affiner: false,
+    affine: !!f.affine,
+  });
+  out.relue = true;
+  out.scoreV1 = f.score;
+  return out;
+}
+
+// Affinage : les trois réponses de confirmation s'ajoutent aux cinq questions du
+// trait, au lieu de pousser le score loin du milieu. Les questions d'affinage du
+// neuroticisme décrivent le calme, elles comptent donc à l'envers.
+function ajusterTraitAffinage(valeur, dimension, moyenne) {
+  if (typeof valeur !== 'number' || typeof moyenne !== 'number') return valeur;
+  const indice = dimension === 'neuroticisme' ? 100 - moyenne : moyenne;
+  return Math.round(Math.max(0, Math.min(100, (valeur * 5 + indice * 3) / 8)));
+}
+
+// Empreinte du questionnaire : elle change dès qu'une question, un sens de lecture
+// ou un choix forcé change, et voyage avec les réponses brutes.
+function versionQuestionnaire() {
+  const src = JSON.stringify([
+    SINEA_DATA.mini_items.map(it => [it.id, it.dimension, it.texte]),
+    SINEA_DATA.mini_inverses,
+    (SINEA_DATA.mini_choix_force || []).map(q => q.id),
+  ]);
+  let h = 5381;
+  for (let i = 0; i < src.length; i++) h = ((h * 33) ^ src.charCodeAt(i)) >>> 0;
+  return 'q' + h.toString(16);
 }
 
 // ---- Percentiles réels (s'active quand SINEA_DATA.normes existe) ----
@@ -693,5 +793,5 @@ function signauxSaillants(repMini) {
   return forts.concat(faibles).slice(0, 3);
 }
 
-const Engine = { scorer, scorerBigFive, calculerAffinites, calculerPointsSinea, calculerResultat, recalculerDepuisBigFive, scorerContextuel, scorerContextuelPlus, scorerFiabilite, scorerSpeDims, scorerSpeStyle, scorerSpeStyleScores, scorerNaturelAdapte, epitheteMetier, detecterTensions, signauxSaillants, remesurerAdapte, percentileTrait };
+const Engine = { scorer, scorerBigFive, calculerAffinites, calculerPointsSinea, calculerResultat, recalculerDepuisBigFive, scorerContextuel, scorerContextuelPlus, scorerFiabilite, normaliserFiabilite, ajusterTraitAffinage, versionQuestionnaire, ordrePassageMini, scorerSpeDims, scorerSpeStyle, scorerSpeStyleScores, scorerNaturelAdapte, epitheteMetier, detecterTensions, signauxSaillants, remesurerAdapte, percentileTrait };
 

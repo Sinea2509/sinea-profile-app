@@ -266,7 +266,7 @@ verifie('restitution terrain : bouton autonome, largeurs unies, radar ample, dou
 verifie('restitution : les devises parlent en tendances, à l\'infinitif', srcRes2().indexOf('"Relier les personnes et faire tenir les liens."') > 0 && srcRes2().indexOf('Je relie les personnes') < 0 && srcRes2().indexOf('Je suis le moteur') < 0);
 verifie('compétences : le zoom respire et les points sont fins', require('fs').readFileSync('visuels.js', 'utf8').indexOf('min-max par côté') > 0 && require('fs').readFileSync('visuels.js', 'utf8').indexOf('r * 0.72') > 0);
 verifie('espace : la constellation et les défis expliquent leur intention', srcCtrl2().indexOf('Vers la droite grandit votre potentiel naturel') > 0 && srcCtrl2().indexOf('jr-pourquoi') > 0 && cssTxt2().indexOf('.jr-pourquoi{') > 0);
-verifie('fiabilité : le verdict post-affinage reste honnête face aux signaux forts', srcCtrl2().indexOf('fortsRestants') > 0 && srcCtrl2().indexOf('Une variabilité de réponses reste visible') > 0);
+verifie('fiabilité : l\'affinage précise la nuance une seule fois, sans jamais toucher au score', (function () { const c = srcCtrl2(); const i = c.indexOf('lancerAffinage(result, function'); const bloc = i > 0 ? c.slice(i, c.indexOf('afficherRestitution(result);', i)) : ''; return bloc.length > 0 && bloc.indexOf('fiabilite.score') < 0 && bloc.indexOf('Engine.ajusterTraitAffinage(') > 0 && c.indexOf('result.fiabilite.nuance && result.fiabilite.nuance.affiner && !result.fiabilite.nuance.affine') > 0 && c.indexOf('result.fiabilite.score < 75') < 0; })());
 verifie('restitution : la notation du portrait est accessible en relecture', srcRes2().indexOf('ouvrirNotation: showMoment3') > 0 && srcRes2().indexOf('Je donne mon avis') > 0 && cssTxt2().indexOf('.r-noter-btn{') > 0);
 verifie('matrices : tooltip riche, lecture carto et données portées par les points', require('fs').readFileSync('visuels.js', 'utf8').indexOf('data-pot=') > 0 && require('fs').readFileSync('visuels.js', 'utf8').indexOf('function brancherTooltip(') > 0 && cssTxt2().indexOf('.qt-tip{') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('carto-lecture') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('orientation relation') > 0);
 (function () {
@@ -360,6 +360,44 @@ verifie('souvenir : la carte à partager parle Bricolage', srcRes2().indexOf('px
   const fC = Engine.scorerFiabilite(chaos, {});
   verifie('fiabilité : un répondant tranché obtient la confiance du moteur', fT.score >= 85 && fT.niveau === 'élevée');
   verifie('fiabilité : un remplissage cyclique déclenche le signal hasard', fC.score <= fT.score - 14 && fC.signaux.some(function (s2) { return s2.type === 'hasard'; }));
+})();
+// ---- v144 : la fiabilité mesure le sérieux de la passation, la nuance vit à part ----
+(function () {
+  const inv = new Set(SINEA_DATA.mini_inverses);
+  // Une personne sérieuse et nuancée, au rythme de lecture normal (cas de 17 clients sur 19 en v1).
+  const niv = { extraversion: 4, agreabilite: 3, conscience: 3, neuroticisme: 2, ouverture: 4 };
+  const repN = {}, tpsN = {}, repB = {}, tpsB = {};
+  SINEA_DATA.mini_items.forEach(function (it, i) {
+    let vrai = niv[it.dimension];
+    if (i % 5 === 1 || i % 7 === 3 || i % 11 === 5) vrai = 2;
+    let r = inv.has(it.id) ? 5 - vrai : vrai;
+    if (i % 4 === 2) r = Math.min(4, r + 1);
+    repN[it.id] = r; tpsN[it.id] = 2200 + (i * 137) % 2400;
+    repB[it.id] = (i % 6 === 0) ? 1 : 4; tpsB[it.id] = 400 + (i * 37) % 300;
+  });
+  const fN = Engine.scorerFiabilite(repN, tpsN);
+  const fB = Engine.scorerFiabilite(repB, tpsB);
+  verifie('fiabilité : une passation sérieuse et nuancée reste sérieuse, sa nuance déclenche l\'affinage', fN.version === 2 && fN.statut === 'serieuse' && fN.score >= 80 && fN.nuance.niveau === 'très nuancée' && fN.nuance.affiner === true);
+  verifie('fiabilité : un remplissage rapide et extrême est non exploitable, sans affinage', fB.statut === 'non_exploitable' && fB.nuance.affiner === false && fB.signaux.some(function (s2) { return s2.type === 'vitesse'; }));
+  const cyc = {}; SINEA_DATA.mini_items.forEach(function (it, i) { cyc[it.id] = [1, 4, 2, 3][i % 4]; });
+  const fM = Engine.scorerFiabilite(cyc, {});
+  verifie('fiabilité : un motif répétitif est repéré sans temps mesurés', fM.statut === 'non_exploitable' && fM.signaux.some(function (s2) { return s2.type === 'motif'; }));
+  // Les fiches v1 se relisent à chaque affichage, sans réécriture.
+  const v1Nuance = Engine.normaliserFiabilite({ score: 60, niveau: 'moyenne', traitTension: 'ouverture', signaux: [{ type: 'hasard', niveau: 'fort', detail: 'Cohérence interne très faible' }, { type: 'desaccord', niveau: 'modéré', detail: 'Quelques divergences entre auto-description et choix tranchés' }] });
+  const v1Bacle = Engine.normaliserFiabilite({ score: 76, affine: true, niveau: 'bonne', signaux: [{ type: 'hasard', niveau: 'fort', detail: 'Réponses sans cohérence interne, typiques d\'un remplissage au hasard' }, { type: 'vitesse', niveau: 'fort', detail: 'Réponses trop rapides pour avoir été lues' }, { type: 'extreme', niveau: 'modéré', detail: 'Beaucoup de réponses à la même extrémité' }] });
+  verifie('fiabilité : une fiche v1 nuancée se relit en passation sérieuse, nuance gardée', v1Nuance.statut === 'serieuse' && v1Nuance.score === 100 && v1Nuance.nuance.niveau === 'très nuancée' && v1Nuance.traitTension === 'ouverture' && v1Nuance.relue === true);
+  verifie('fiabilité : une fiche v1 bâclée se relit en non exploitable, plancher de 76 effacé', v1Bacle.statut === 'non_exploitable' && v1Bacle.score < 50 && v1Bacle.scoreV1 === 76);
+  verifie('fiabilité : une fiche déjà en v2 traverse la relecture intacte', Engine.normaliserFiabilite(fN) === fN);
+  // L'affinage : trois réponses de plus pour le trait, le calme compté à l'envers.
+  verifie('affinage : le calme confirmé fait baisser le neuroticisme', Engine.ajusterTraitAffinage(60, 'neuroticisme', 100) < 60 && Engine.ajusterTraitAffinage(40, 'neuroticisme', 0) > 40);
+  verifie('affinage : un plutôt oui rapproche le trait de la réponse', Engine.ajusterTraitAffinage(80, 'extraversion', 66.667) === 75 && Engine.ajusterTraitAffinage(20, 'ouverture', 33.333) === 25);
+  // Le motif se lit dans l'ordre réel du parcours.
+  const c0 = srcCtrl2(); const iE = c0.indexOf('function entrelacerParDimension(items) {');
+  const fnE = iE > 0 ? new Function(c0.slice(iE, c0.indexOf('\n  }\n', iE) + 4) + '; return entrelacerParDimension;')() : null;
+  verifie('fiabilité : le moteur lit les réponses dans l\'ordre du parcours', !!fnE && JSON.stringify(fnE(SINEA_DATA.mini_items.slice()).map(function (x) { return x.id; })) === JSON.stringify(Engine.ordrePassageMini(SINEA_DATA.mini_items).map(function (x) { return x.id; })));
+  // Les réponses brutes partent avec la passation, versionnées.
+  verifie('réponses brutes : la passation les envoie avec la version du questionnaire', c0.indexOf('{ reponses: answers, temps: answersTime, version: Engine.versionQuestionnaire() }') > 0 && c0.indexOf('brutes: brutes || undefined,') > 0 && /^q[0-9a-f]+$/.test(Engine.versionQuestionnaire()));
+  verifie('fiabilité : une fiche relue au rendu avant tout affichage', fs.readFileSync('result.js', 'utf8').indexOf('if (res && res.fiabilite && typeof Engine !== \'undefined\' && Engine.normaliserFiabilite) res.fiabilite = Engine.normaliserFiabilite(res.fiabilite);') > 0);
 })();
 verifie('compétences : zones expliquées, légende vivante, définitions au clic', srcRes2().indexOf('q16-zones') > 0 && srcRes2().indexOf('q16-legende') > 0 && srcRes2().indexOf('function brancherQ16(') > 0 && srcRes2().indexOf('installerSommaireFlottant(); brancherQ16();') > 0 && cssTxt2().indexOf('svg.q16.q16-focus g[data-comp]') > 0);
 verifie('dashboard RH : le filtre des membres vit et agit', require('fs').readFileSync('dashboard.js', 'utf8').indexOf('function filtrerMembres(') > 0 && require('fs').readFileSync('dashboard.js', 'utf8').indexOf('id="membres-filtre"') > 0 && require('fs').readFileSync('dashboard.html', 'utf8').indexOf('.membres-filtre input{') > 0);
@@ -1026,7 +1064,7 @@ const srcRes3 = fs.readFileSync('result.js', 'utf8');
 verifie('dynamiques : le markdown passe par mdInline', srcRes3.indexOf('mdInline(String(d.desc') > 0 && srcRes3.indexOf('mdInline(String(d.titre') > 0);
 verifie('compétences : le nombre sort du référentiel, jamais en dur', srcRes3.indexOf('Seize comp') < 0 && srcRes3.indexOf("window.Competences.REFERENTIEL.length + ' comp") > 0);
 verifie('méta : dix-neuf compétences annoncées', fs.readFileSync('index.html', 'utf8').indexOf('vos dix-neuf compétences') > 0 && fs.readFileSync('index.html', 'utf8').indexOf('vos seize compétences') < 0);
-verifie('fiabilité : affichée comme cohérence des réponses', (srcRes3.match(/Cohérence de vos réponses/g) || []).length >= 2 && srcRes3.indexOf('Fiabilité de la mesure') < 0);
+verifie('fiabilité : affichée comme fiabilité de la passation, la nuance à part', (srcRes3.match(/Fiabilité de votre passation/g) || []).length >= 2 && srcRes3.indexOf('Cohérence de vos réponses') < 0 && srcRes3.indexOf('Fiabilité de la mesure') < 0 && srcRes3.indexOf('Vos réponses sont nuancées sur') > 0);
 verifie('repères réels : deux cents profils au moins', srcRes3.indexOf('d.min_requis || 200') > 0);
 verifie('pourcentages : virgule française et espace insécable', srcRes3.indexOf('function fmtPct') > 0 && srcRes3.indexOf('fmtPct(rar.pct)') > 0 && (function(){ const m = srcRes3.match(/function fmtPct\(p\)\{[^}]+\}/); if (!m) return false; let f; eval('f = ' + m[0].replace('function fmtPct', 'function')); return f(3.8) === '3,8\u00a0%'; })());
 verifie('rareté combinatoire : présentée comme théorique', srcRes3.indexOf('en th\\u00e9orie</em>') > 0);

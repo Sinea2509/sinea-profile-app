@@ -12,8 +12,8 @@
   const PROFIL_CIBLE_URL = API_BASE + "/profil_cible";
   const BRIEF_URL = API_BASE + "/brief_campagne";
   const RAPPORT_URL = API_BASE + "/rapport_campagne";
-  console.log('Sinea Dashboard v143');
-  window.addEventListener('error', function(e){ console.error('[Sinéa v143]', e.message, (e.filename||'') + ':' + (e.lineno||'')); });
+  console.log('Sinea Dashboard v144');
+  window.addEventListener('error', function(e){ console.error('[Sinéa v144]', e.message, (e.filename||'') + ':' + (e.lineno||'')); });
   const BRIEF_DEV_URL = API_BASE + "/brief_developpement";
   const COACH_URL = API_BASE + "/coach_hebdo";
   const POSTE_CIBLE_URL = API_BASE + "/poste_cible";
@@ -861,8 +861,9 @@ function parcoursSinea(titre){ return SINEA_PARCOURS[titre] || "Parcours sur-mes
     // badge fiabilité
     let fiabHtml='';
     if(m.fiabilite && m.fiabilite.score!=null){
-      const fs=m.fiabilite.score; const fc=fs>=85?'#3EAD8B':(fs>=70?'#F9A876':'#F98272');
-      fiabHtml=`<div class="fm-fiab" style="border-color:${fc}33;background:${fc}0d"><div><div class="fm-fiab-lab">Fiabilité du profil</div><div class="fm-fiab-msg">${esc(m.fiabilite.message||'')}</div></div><div class="fm-fiab-score" style="color:${fc}">${fs}%</div></div>`;
+      // v144 : la fiabilité mesure le sérieux de la passation (80 sérieuse, 50 à vérifier)
+      const fs=m.fiabilite.score; const fc=fs>=80?'#3EAD8B':(fs>=50?'#F9A876':'#F98272');
+      fiabHtml=`<div class="fm-fiab" style="border-color:${fc}33;background:${fc}0d"><div><div class="fm-fiab-lab">Fiabilité de la passation</div><div class="fm-fiab-msg">${esc(m.fiabilite.message||'')}</div></div><div class="fm-fiab-score" style="color:${fc}">${fs}%</div></div>`;
     }
     const interHtml = blocInteractions(m.interactions);
     const html=`
@@ -2835,7 +2836,7 @@ function parcoursSinea(titre){ return SINEA_PARCOURS[titre] || "Parcours sur-mes
     hInd += '<div class="sup-card"><div class="sup-card-titre">D\'où viennent ces mesures ?</div><div class="sup-mesures">'
       + '<p><b>Le pari</b> est demandé juste avant la révélation du style métier : l\'intuition de la personne contre la mesure.</p>'
       + '<p><b>Les trois notes et le verbatim</b> sont demandés au moment 3, l\'écran de fin du portrait, à chaud.</p>'
-      + '<p><b>La fiabilité</b> est calculée automatiquement sur la cohérence interne des réponses, sans rien demander.</p>'
+      + '<p><b>La fiabilité</b> mesure le sérieux de la passation, sans rien demander : vitesse de lecture, réponses identiques ou collées à une extrémité, motifs répétitifs. La nuance des réponses se lit à part et ne la fait plus baisser.</p>'
       + '</div></div></div>';
     let h = hInd + '<div class="sup-panneau">';
     // Recherche transverse
@@ -3585,7 +3586,7 @@ function parcoursSinea(titre){ return SINEA_PARCOURS[titre] || "Parcours sur-mes
       var r=x.r, g=x.adq?x.adq.global:null;
       var col=g!=null?couleurScore(g):'#B8B8C8';
       var fiab=r.fiabilite&&r.fiabilite.score!=null?r.fiabilite.score:null;
-      var fiabCl=fiab==null?'':(fiab>=75?'fiab-ok':(fiab>=60?'fiab-mid':'fiab-low'));
+      var fiabCl=fiab==null?'':(fiab>=80?'fiab-ok':(fiab>=50?'fiab-mid':'fiab-low'));
       h+='<div class="recrut-cand">';
       h+='<div class="recrut-cand-ligne" onclick="toggleDetailCand('+x.ri+')">';
       h+='<div class="recrut-cand-id"><b>'+esc(r.nom||r.email||'Anonyme')+'</b><span class="recrut-cand-arch">'+esc(r.dominante||'')+'</span></div>';

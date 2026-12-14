@@ -348,18 +348,18 @@ const Result = (() => {
     }).join('');
     return blocs ? `<div class="dimc-card">${blocs}</div>` : '';
   }
-  // Badge de fiabilité du profil (cohérence des réponses)
+  // Badge de fiabilité de la passation (v144 : sérieux de la passation, la nuance vit à part)
   let profilPrecise = false; // passe à true quand la personne a répondu à la question de clarification
   function badgeFiabilite(res){
     const f = res.fiabilite;
     if (!f || f.score === undefined) return '';
-    const couleur = f.score >= 80 ? '#3EAD8B' : (f.score >= 60 ? '#F9A876' : '#F98272');
+    const couleur = f.score >= 80 ? '#3EAD8B' : (f.score >= 50 ? '#F9A876' : '#F98272');
     const tagPrecise = profilPrecise
       ? `<span class="r-fiab-precise">✓ Profil précisé</span>`
       : '';
     return `
       <div class="r-fiab" style="border-color:${couleur}40;background:${couleur}0d">
-        <div class="r-fiab-txt"><div class="r-fiab-lab">Cohérence de vos réponses${tagPrecise}</div><div class="r-fiab-msg">${f.message || ''}</div></div>
+        <div class="r-fiab-txt"><div class="r-fiab-lab">Fiabilité de votre passation${tagPrecise}</div><div class="r-fiab-msg">${f.message || ''}</div></div>
         <div class="r-fiab-score" style="color:${couleur}">${f.score}%</div>
       </div>`;
   }
@@ -680,6 +680,8 @@ const Result = (() => {
   }
 
   function render(res){
+    // v144 : une fiche enregistrée en v1 se relit au nouveau format (sérieux de la passation, nuance à part)
+    if (res && res.fiabilite && typeof Engine !== 'undefined' && Engine.normaliserFiabilite) res.fiabilite = Engine.normaliserFiabilite(res.fiabilite);
     RES = res;
     const dom=res.dominante, color=FAM[dom.famille];
     const dc=contenu(dom.nom), rar=rareteCombinee(res);
@@ -1152,7 +1154,7 @@ const Result = (() => {
             <p>${escapeHtmlR(sig.prochain_pas || '')}</p>
           </div>
         </div>
-        <div class="r-sign-foot">Fondé sur le modèle des Big Five, le standard scientifique international${fiab !== null ? ` · Fiabilité de votre profil ${fiab}%` : ''}</div>
+        <div class="r-sign-foot">Fondé sur le modèle des Big Five, le standard scientifique international${fiab !== null ? ` · Fiabilité de votre passation ${fiab}%` : ''}</div>
       </div>`;
   }
 
@@ -1598,8 +1600,8 @@ const Result = (() => {
     if (cl.length >= 2 && typeof res.ecartDominant === 'number' && res.ecartDominant < 1.5 && (f.score === undefined || f.score >= 60)) {
       return { cas: 'serre', archetype1: cl[0].nom, archetype2: cl[1].nom };
     }
-    // Cas 2 : fiabilité dans la zone 70-85 (une tension interne, profil nuancé)
-    if (f.score !== undefined && f.score >= 70 && f.score < 85) {
+    // Cas 2 : réponses très nuancées sur un trait (v144 : lu dans la nuance, plus dans le score)
+    if (f.nuance && f.nuance.niveau === 'très nuancée' && f.traitTension && f.statut !== 'non_exploitable') {
       return { cas: 'fiabilite', archetype1: (res.dominante || {}).nom || '', traitTension: f.traitTension || null };
     }
     return null;
@@ -2713,11 +2715,19 @@ const Result = (() => {
         else b3.appendChild(rep);
       }
     }
-    // La fiabilité, dite simplement et honnêtement
+    // La fiabilité, dite simplement et honnêtement (v144) : le sérieux de la passation
+    // d'abord, puis la nuance, qui décrit la personne et ne la pénalise jamais.
     const f = res.fiabilite;
     if (f && typeof f.score === 'number'){
-      const fort = (f.signaux || []).some(x => x && x.niveau === 'fort');
-      h += '<div class="ess-fiab">Cohérence de vos réponses : <b>' + f.score + '/100, ' + (f.niveau || '') + '</b>.' + (fort ? ' Un signal de cohérence a été détecté et retravaillé par vos précisions : l\'échange avec votre formateur affinera encore la lecture.' : '') + '</div>';
+      const nu = f.nuance || {};
+      const NUANCE_TRAITS = { extraversion: 'votre énergie sociale', agreabilite: 'votre rapport aux autres', conscience: 'votre rapport à l\'organisation', neuroticisme: 'votre rapport aux émotions', ouverture: 'votre rapport aux idées' };
+      const etat = f.statut === 'non_exploitable' ? 'n\'est <b>pas exploitable</b> en l\'état' : (f.statut === 'a_verifier' ? 'est <b>à vérifier</b>' : 'est <b>sérieuse</b>');
+      const releves = (f.signaux || []).map(x => String((x && x.detail) || '').toLowerCase()).filter(Boolean).join(', ');
+      h += '<div class="ess-fiab">Votre passation ' + etat + (f.statut !== 'serieuse' && releves ? ' (' + releves + ')' : '') + '.'
+        + (f.statut === 'a_verifier' ? ' Le portrait donne des tendances, à confirmer avec votre formateur.' : '')
+        + (f.statut === 'non_exploitable' ? ' Le portrait reste indicatif : une nouvelle passation, au calme, le rendra fiable.' : '')
+        + (nu.niveau === 'très nuancée' && NUANCE_TRAITS[f.traitTension] ? ' Vos réponses sont nuancées sur ' + NUANCE_TRAITS[f.traitTension] + ', un trait qui se vit chez vous selon les situations : l\'échange avec votre formateur l\'éclairera.' : '')
+        + '</div>';
     }
     // Le regard des autres, une ligne : le 360 est la fonctionnalité à faire
     // connaître, une personne sur huit l'avait reçu au re-pilote.

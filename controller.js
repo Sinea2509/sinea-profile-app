@@ -1,6 +1,6 @@
 // Marqueur de version et garde d'erreurs globale (source unique)
-console.log("Sinea Profile v143 servie");
-window.addEventListener('error', function (e) { console.error('[Sinéa v143]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
+console.log("Sinea Profile v144 servie");
+window.addEventListener('error', function (e) { console.error('[Sinéa v144]', e.message, (e.filename || '') + ':' + (e.lineno || '')); });
 
 // ============================================================
 // CONTRÔLEUR D'AFFICHAGE · App v2 mobile-first premium
@@ -120,7 +120,9 @@ const App = (() => {
   });
 
   // Sauvegarde l'analyse IA générée (texte figé) pour pouvoir la revoir plus tard
-  function sauverAnalyse(typeAnalyse, contenu) {
+  // v144 : brutes (facultatif) porte les réponses et les temps de la passation,
+  // la matière de la validation psychométrique. Le back les range dans leur champ.
+  function sauverAnalyse(typeAnalyse, contenu, brutes) {
     if (!identite.email) return;
     const corps = {
       method: "POST",
@@ -133,6 +135,7 @@ const App = (() => {
         prenom: identite.prenom,
         nom: identite.nom,
         droits: droits,
+        brutes: brutes || undefined,
       }),
     };
     // une analyse mérite une seconde chance : nouvel essai unique 3 s après un échec
@@ -190,7 +193,7 @@ const App = (() => {
     };
     // Les réponses brutes et les temps de réponse partent avec le résultat :
     // c'est la matière première de la future validation psychométrique (Phase 2).
-    const complet = Object.assign({}, result, { reponsesBrutes: answers, tempsReponses: answersTime });
+    const complet = Object.assign({}, result, { reponsesBrutes: answers, tempsReponses: answersTime, versionQuestionnaire: Engine.versionQuestionnaire() });
     const corps = JSON.stringify({ token, profil, resultatComplet: complet, campagne: nomCampagne });
     // L'enregistrement se bat : relances espacées puis retour du réseau,
     // avec un bandeau honnête pendant l'attente. Douze minutes de réponses
@@ -4000,7 +4003,8 @@ const App = (() => {
           modeCampagne: modeCampagne || undefined,
         };
         // on sauvegarde d'abord le profil ; le contenu IA sera complété par result.js quand il arrive
-        sauverAnalyse(typeAnalyse, { contenu: null, profil: profilLeger });
+        sauverAnalyse(typeAnalyse, { contenu: null, profil: profilLeger },
+          { reponses: answers, temps: answersTime, version: Engine.versionQuestionnaire() });
         // Le quota se décompte désormais CÔTÉ SERVEUR (progression.js, action
         // save_analyse) : une utilisation par personne, à sa première analyse.
         // Le front ne consomme plus rien (zéro risque de double décompte ou d'oubli).
@@ -4012,7 +4016,10 @@ const App = (() => {
       // Préparer la restitution en arrière-plan, puis lancer la révélation animée
       result.modeCampagne = modeCampagne;
 
-      // ---- Affinage si la fiabilité est basse (sous 75 %) ----
+      // ---- Affinage quand les réponses sont très nuancées sur un trait (v144) ----
+      // Le déclencheur vient de la nuance, plus du score : une passation sérieuse et
+      // nuancée est affinée, une passation bâclée ne l'est pas. Un socle déjà affiné
+      // ne l'est pas une seconde fois quand un module (manager, commercial) le reprend.
       // On affine UNE fois : questions ciblées sur le trait en tension, recalcul, puis restitution.
       // Quel que soit le résultat, la restitution s'affiche ensuite (on ne bloque jamais).
       function afficherRestitution(res) {
@@ -4023,37 +4030,23 @@ const App = (() => {
         window.scrollTo(0, 0);
       }
 
-      if (typeof lancerAffinage === "function" && result.fiabilite && result.fiabilite.score < 75) {
+      if (typeof lancerAffinage === "function" && result.fiabilite && result.fiabilite.nuance && result.fiabilite.nuance.affiner && !result.fiabilite.nuance.affine) {
         lancerAffinage(result, function (ajust) {
-          if (ajust && ajust.dimension && typeof ajust.delta === "number") {
+          if (ajust && ajust.dimension && typeof ajust.moyenne === "number") {
             // appliquer l'ajustement au trait visé, puis recalculer le profil
             try {
               const map = { extraversion:'E', agreabilite:'A', conscience:'C', neuroticisme:'N', ouverture:'O' };
               const k = map[ajust.dimension];
               if (k && result.scoresBigFive && typeof result.scoresBigFive[k] === 'number') {
-                // delta -50..+50 : on déplace le trait dans le sens confirmé (pondéré pour rester mesuré)
-                const nouvelle = Math.max(0, Math.min(100, result.scoresBigFive[k] + ajust.delta * 0.6));
-                result.scoresBigFive[k] = Math.round(nouvelle);
+                // Les trois réponses s'ajoutent aux cinq questions du trait (calcul pur du moteur).
+                result.scoresBigFive[k] = Engine.ajusterTraitAffinage(result.scoresBigFive[k], ajust.dimension, ajust.moyenne);
                 // recalcul du profil à partir des Big Five ajustés, si l'API le permet
                 if (Engine.recalculerDepuisBigFive) {
                   const r2 = Engine.recalculerDepuisBigFive(result.scoresBigFive, result);
                   if (r2) { Object.assign(result, r2); }
                 }
-                // la fiabilité a été levée par la confirmation : on la remonte au-dessus du seuil
-                if (result.fiabilite) {
-                  result.fiabilite.score = Math.max(result.fiabilite.score, 76);
-                  result.fiabilite.affine = true;
-                  // le verdict reste honnête : la confirmation lève le doute sur LE trait
-                  // testé, jamais sur un signal global de cohérence encore présent.
-                  const fortsRestants = (result.fiabilite.signaux || []).filter(function (s) { return s && s.niveau === 'fort'; });
-                  if (fortsRestants.length) {
-                    result.fiabilite.niveau = 'correcte';
-                    result.fiabilite.message = 'Vos précisions ont confirmé le trait en tension. Une variabilité de réponses reste visible, lisez les scores comme des tendances et confirmez-les par l\'échange.';
-                  } else {
-                    result.fiabilite.niveau = 'bonne';
-                    result.fiabilite.message = 'Profil confirmé par vos précisions. Résultats fiables.';
-                  }
-                }
+                // L'affinage précise la nuance. Il ne touche jamais au sérieux de la passation.
+                if (result.fiabilite && result.fiabilite.nuance) result.fiabilite.nuance.affine = true;
               }
             } catch (e) { console.warn("[Sinéa]", e); }
           }

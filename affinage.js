@@ -1,29 +1,21 @@
 // ============================================================
-// affinage.js — Questions d'affinage quand la fiabilité est basse
+// affinage.js , Questions d'affinage quand les réponses sont très nuancées
 //
-// Quand le score de fiabilité passe SOUS 75 %, on propose à la personne
-// une courte série de questions ciblées sur le trait le plus en tension,
-// AVANT d'afficher la restitution. Ses réponses réajustent ce trait, on
-// recalcule, puis on affiche le portrait affiné.
+// Quand les réponses d'un même trait divergent nettement
+// (result.fiabilite.nuance.affiner, calculé par Engine.scorerFiabilite),
+// on propose une courte série de questions ciblées sur le trait le plus
+// en tension, AVANT d'afficher la restitution. Ses réponses s'ajoutent
+// aux cinq questions du trait (Engine.ajusterTraitAffinage), on recalcule,
+// puis on affiche le portrait affiné.
 //
-// Principe (option 1) : on affine UNE seule fois. Quel que soit le
-// résultat, la restitution s'affiche ensuite (on ne bloque jamais).
+// Depuis la v144 l'affinage ne touche plus à la fiabilité : il précise
+// la nuance, il ne remonte aucun score de sérieux.
 //
-// INTÉGRATION dans controller.js, juste après le calcul du résultat
-// (result.fiabilite = Engine.scorerFiabilite(...)) et AVANT l'affichage
-// de la restitution :
+// Principe : on affine UNE seule fois. Quel que soit le résultat, la
+// restitution s'affiche ensuite (on ne bloque jamais).
 //
-//   if (typeof lancerAffinage === "function" &&
-//       result.fiabilite && result.fiabilite.score < 75) {
-//     lancerAffinage(result, function (ajustements) {
-//       appliquerAjustementsEtAfficher(result, ajustements); // voir plus bas
-//     });
-//     return; // l'affinage prend la main, la restitution suivra
-//   }
-//   // sinon : afficher la restitution normalement
-//
-// La fonction de rappel reçoit { dimension, delta } : un ajustement en
-// points (-100..+100) à appliquer au trait visé avant de recalculer.
+// La fonction de rappel reçoit { dimension, delta, moyenne } : moyenne
+// est la réponse moyenne de 0 à 100, delta son écart au milieu.
 // ============================================================
 
 (function () {
